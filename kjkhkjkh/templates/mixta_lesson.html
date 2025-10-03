@@ -1,0 +1,306 @@
+{% extends "base.html" %}
+
+{% block title %}FastRead - {{ lesson.title }}{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <!-- Lesson Info -->
+    <div class="row mb-4">
+        <div class="col-12 text-center">
+            <h1 class="page-title">{{ lesson.title }}</h1>
+            <p class="page-subtitle">{{ lesson.subtitle }}</p>
+        </div>
+    </div>
+
+    <!-- Speed Reading Phase -->
+    <div id="speed-reading-phase" class="speed-reading-phase">
+        <div class="row">
+            <div class="col-12">
+                <!-- Speed Info -->
+                <div class="speed-info-container text-center mb-4">
+                    <div class="speed-display">
+                        <i class="fas fa-tachometer-alt me-2"></i>
+                        <span id="speed-text">{{ lesson.words_per_minute }}</span> palabras por minuto
+                    </div>
+                    <div class="progress-container">
+                        <div class="progress-bar-container">
+                            <div id="progress-bar" class="progress-bar"></div>
+                        </div>
+                        <div class="progress-text">
+                            <span id="current-word">0</span> / <span id="total-words">{{ lesson.word_count }}</span> palabras
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Speed Reading Display -->
+                <div class="speed-reading-container">
+                    <div id="word-display" class="word-display">
+                        <!-- Words will appear here one by one -->
+                    </div>
+                    <div class="text-center mt-4">
+                        <button id="start-speed-btn" class="btn custom-btn btn-lg">
+                            <i class="fas fa-play me-2"></i>Comenzar Lectura Rápida
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quiz Phase (initially hidden) -->
+    <div id="quiz-phase" class="quiz-phase" style="display: none;">
+        <div class="row">
+            <div class="col-12">
+                <h3 class="quiz-title text-center mb-4">
+                    <i class="fas fa-question-circle me-2"></i>Responde las siguientes preguntas
+                </h3>
+                
+                <form id="quiz-form">
+                    <!-- Questions will be inserted here by JavaScript -->
+                    <div id="questions-container"></div>
+                    
+                    <div class="text-center mt-4">
+                        <button type="submit" class="btn custom-btn btn-lg">
+                            <i class="fas fa-check me-2"></i>Enviar Respuestas
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Results Phase (initially hidden) -->
+    <div id="results-phase" class="results-phase" style="display: none;">
+        <div class="row">
+            <div class="col-12">
+                <h3 class="results-title text-center mb-4">
+                    <i class="fas fa-chart-line me-2"></i>Resultados
+                </h3>
+                
+                <div class="score-display text-center mb-4">
+                    <div class="score-circle">
+                        <span id="score-value">0/0</span>
+                        <div class="score-label">Respuestas correctas</div>
+                    </div>
+                </div>
+                
+                <div class="corrections-container mb-4">
+                    <h4 class="text-center mb-3">
+                        <i class="fas fa-lightbulb me-2"></i>Revisión de Respuestas
+                    </h4>
+                    <div id="corrections-content">
+                        <!-- Corrections will be inserted here -->
+                    </div>
+                </div>
+                
+                <div class="text-center mt-4">
+                    <a href="{{ url_for('lecciones') }}" class="btn btn-outline-light me-3">
+                        <i class="fas fa-arrow-left me-2"></i>Volver a Lecciones
+                    </a>
+                    <button id="retry-lesson-btn" class="btn custom-btn">
+                        <i class="fas fa-redo me-2"></i>Intentar de Nuevo
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// Lesson data passed from Flask
+const lessonData = {{ lesson_json | safe }};
+
+// Speed reading variables
+let words = [];
+let currentWordIndex = 0;
+let wordsPerMinute = lessonData.words_per_minute;
+let wordInterval;
+let isReading = false;
+
+// DOM elements
+const speedReadingPhase = document.getElementById('speed-reading-phase');
+const quizPhase = document.getElementById('quiz-phase');
+const resultsPhase = document.getElementById('results-phase');
+const startSpeedBtn = document.getElementById('start-speed-btn');
+const wordDisplay = document.getElementById('word-display');
+const progressBar = document.getElementById('progress-bar');
+const currentWordSpan = document.getElementById('current-word');
+const quizForm = document.getElementById('quiz-form');
+const retryLessonBtn = document.getElementById('retry-lesson-btn');
+
+// Initialize
+function initializeLesson() {
+    // Split text into words
+    words = lessonData.text.trim().split(/\s+/);
+    
+    // Update total words count if needed
+    document.getElementById('total-words').textContent = words.length;
+}
+
+// Start speed reading function
+function startSpeedReading() {
+    isReading = true;
+    startSpeedBtn.style.display = 'none';
+    
+    // Calculate interval (milliseconds per word)
+    const intervalMs = (60 / wordsPerMinute) * 1000;
+    
+    currentWordIndex = 0;
+    
+    wordInterval = setInterval(() => {
+        if (currentWordIndex < words.length) {
+            // Display current word
+            wordDisplay.textContent = words[currentWordIndex];
+            
+            // Update progress
+            currentWordSpan.textContent = currentWordIndex + 1;
+            const progress = ((currentWordIndex + 1) / words.length) * 100;
+            progressBar.style.width = progress + '%';
+            
+            currentWordIndex++;
+        } else {
+            // Reading finished
+            clearInterval(wordInterval);
+            showQuizPhase();
+        }
+    }, intervalMs);
+}
+
+// Show quiz phase
+function showQuizPhase() {
+    speedReadingPhase.style.display = 'none';
+    quizPhase.style.display = 'block';
+    
+    // Generate quiz questions
+    const questionsContainer = document.getElementById('questions-container');
+    questionsContainer.innerHTML = '';
+    
+    lessonData.questions.forEach((question, index) => {
+        const questionDiv = document.createElement('div');
+        questionDiv.className = 'question-container mb-4';
+        questionDiv.innerHTML = `
+            <h5 class="question-text">${index + 1}. ${question.question}</h5>
+            ${question.options.map((option, optIndex) => `
+                <div class="question-option">
+                    <input type="radio" class="form-check-input" 
+                           id="q${index}_o${optIndex}" 
+                           name="question_${index}" 
+                           value="${optIndex}">
+                    <label class="form-check-label" for="q${index}_o${optIndex}">
+                        ${option}
+                    </label>
+                </div>
+            `).join('')}
+        `;
+        questionsContainer.appendChild(questionDiv);
+    });
+    
+    window.scrollTo(0, 0);
+}
+
+// Handle quiz submission
+quizForm.addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    let correctAnswers = 0;
+    const corrections = [];
+    
+    lessonData.questions.forEach((question, index) => {
+        const selectedOption = document.querySelector(`input[name="question_${index}"]:checked`);
+        const userAnswer = selectedOption ? parseInt(selectedOption.value) : -1;
+        const isCorrect = userAnswer === question.correct_answer;
+        
+        if (isCorrect) {
+            correctAnswers++;
+        }
+        
+        corrections.push({
+            question: question.question,
+            userAnswer: userAnswer >= 0 ? question.options[userAnswer] : 'Sin responder',
+            correctAnswer: question.options[question.correct_answer],
+            explanation: question.explanation,
+            isCorrect: isCorrect
+        });
+    });
+    
+    showResults(correctAnswers, lessonData.questions.length, corrections);
+});
+
+// Show results function
+function showResults(correctAnswers, totalQuestions, corrections) {
+    quizPhase.style.display = 'none';
+    resultsPhase.style.display = 'block';
+    
+    // Update score
+    document.getElementById('score-value').textContent = `${correctAnswers}/${totalQuestions}`;
+    
+    // Update score circle color based on percentage
+    const scoreCircle = document.querySelector('.score-circle');
+    const percentage = (correctAnswers / totalQuestions) * 100;
+    if (percentage >= 70) {
+        scoreCircle.style.background = 'linear-gradient(145deg, #4caf50, #66bb6a)';
+    } else if (percentage >= 40) {
+        scoreCircle.style.background = 'linear-gradient(145deg, #ff9800, #ffb74d)';
+    } else {
+        scoreCircle.style.background = 'linear-gradient(145deg, #f44336, #ef5350)';
+    }
+    
+    // Generate corrections
+    const correctionsContainer = document.getElementById('corrections-content');
+    correctionsContainer.innerHTML = '';
+    
+    corrections.forEach(correction => {
+        const correctionDiv = document.createElement('div');
+        correctionDiv.className = `correction-item ${correction.isCorrect ? 'correct' : 'incorrect'}`;
+        correctionDiv.innerHTML = `
+            <div class="correction-header">
+                <p class="correction-question">
+                    <i class="fas ${correction.isCorrect ? 'fa-check-circle' : 'fa-times-circle'} me-2"></i>
+                    ${correction.question}
+                </p>
+            </div>
+            <div class="correction-content">
+                <p><strong>Tu respuesta:</strong> <span class="user-answer">${correction.userAnswer}</span></p>
+                <p><strong>Respuesta correcta:</strong> <span class="correct-answer">${correction.correctAnswer}</span></p>
+                <p class="explanation"><i class="fas fa-info-circle me-2"></i>${correction.explanation}</p>
+            </div>
+        `;
+        correctionsContainer.appendChild(correctionDiv);
+    });
+    
+    window.scrollTo(0, 0);
+}
+
+// Retry function
+function retryLesson() {
+    // Reset variables
+    currentWordIndex = 0;
+    isReading = false;
+    
+    // Clear intervals
+    if (wordInterval) {
+        clearInterval(wordInterval);
+    }
+    
+    // Reset UI
+    wordDisplay.textContent = '';
+    progressBar.style.width = '0%';
+    currentWordSpan.textContent = '0';
+    startSpeedBtn.style.display = 'block';
+    
+    // Show speed reading phase
+    resultsPhase.style.display = 'none';
+    quizPhase.style.display = 'none';
+    speedReadingPhase.style.display = 'block';
+    
+    window.scrollTo(0, 0);
+}
+
+// Event listeners
+startSpeedBtn.addEventListener('click', startSpeedReading);
+retryLessonBtn.addEventListener('click', retryLesson);
+
+// Initialize when page loads
+initializeLesson();
+</script>
+{% endblock %}
